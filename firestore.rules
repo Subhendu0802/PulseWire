@@ -1,0 +1,170 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened helper primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // Entity Validation Blueprints
+    function isValidWatchlistItem(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 16 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.sector is string && data.sector.size() >= 1 && data.sector.size() <= 40 &&
+             (!('targetPrice' in data) || (data.targetPrice is number && data.targetPrice >= 0 && data.targetPrice <= 10000000)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomAlert(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.alertType in ['PRICE_ABOVE', 'PRICE_BELOW', 'NEWS_KEYWORD'] &&
+             data.symbolOrKeyword is string && data.symbolOrKeyword.size() >= 1 && data.symbolOrKeyword.size() <= 40 &&
+             data.thresholdValue is number && data.thresholdValue >= 0 && data.thresholdValue <= 10000000 &&
+             data.enabled is bool &&
+             data.triggered is bool &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 120 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedArticle(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.articleKey is string && data.articleKey.size() >= 1 && data.articleKey.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 260 &&
+             data.source is string && data.source.size() >= 1 && data.source.size() <= 80 &&
+             data.category in ['MARKETS', 'STOCKS', 'GLOBAL', 'TECH', 'MACRO'] &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 1200 &&
+             (!('articleUrl' in data) || (data.articleUrl is string && data.articleUrl.size() <= 600)) &&
+             data.publishedLabel is string && data.publishedLabel.size() >= 1 && data.publishedLabel.size() <= 60 &&
+             (!('relatedTicker' in data) || (data.relatedTicker is string && data.relatedTicker.size() <= 16)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserPreferences(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.refreshIntervalSec is int && data.refreshIntervalSec >= 0 && data.refreshIntervalSec <= 600 &&
+             data.pushNotificationsEnabled is bool &&
+             data.compactMode is bool &&
+             data.breakingOnlyAlerts is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // 1. User Watchlist Subcollection
+    match /users/{userId}/watchlist/{tickerId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(tickerId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(tickerId) &&
+                       incoming().keys().hasAll(['userId', 'symbol', 'name', 'sector', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'symbol', 'name', 'sector', 'targetPrice', 'notes', 'createdAt', 'updatedAt']) &&
+                       isValidWatchlistItem(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(tickerId) &&
+                       isValidWatchlistItem(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sector', 'targetPrice', 'notes', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(tickerId);
+    }
+
+    // 2. User Custom Alerts Subcollection
+    match /users/{userId}/alerts/{alertId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(alertId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(alertId) &&
+                       incoming().keys().hasAll(['userId', 'alertType', 'symbolOrKeyword', 'thresholdValue', 'enabled', 'triggered', 'label', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'alertType', 'symbolOrKeyword', 'thresholdValue', 'enabled', 'triggered', 'label', 'createdAt', 'updatedAt']) &&
+                       isValidCustomAlert(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(alertId) &&
+                       isValidCustomAlert(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['alertType', 'symbolOrKeyword', 'thresholdValue', 'enabled', 'triggered', 'label', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(alertId);
+    }
+
+    // 3. User Saved Offline Articles Subcollection
+    match /users/{userId}/saved_articles/{articleId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(articleId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(articleId) &&
+                       incoming().keys().hasAll(['userId', 'articleKey', 'title', 'source', 'category', 'summary', 'publishedLabel', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'articleKey', 'title', 'source', 'category', 'summary', 'articleUrl', 'publishedLabel', 'relatedTicker', 'createdAt', 'updatedAt']) &&
+                       isValidSavedArticle(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(articleId) &&
+                       isValidSavedArticle(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'source', 'category', 'summary', 'articleUrl', 'publishedLabel', 'relatedTicker', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(articleId);
+    }
+
+    // 4. User Preferences Subcollection (document ID 'settings')
+    match /users/{userId}/preferences/{prefId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(prefId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(prefId) &&
+                       incoming().keys().hasAll(['userId', 'refreshIntervalSec', 'pushNotificationsEnabled', 'compactMode', 'breakingOnlyAlerts', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'refreshIntervalSec', 'pushNotificationsEnabled', 'compactMode', 'breakingOnlyAlerts', 'createdAt', 'updatedAt']) &&
+                       isValidUserPreferences(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(prefId) &&
+                       isValidUserPreferences(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['refreshIntervalSec', 'pushNotificationsEnabled', 'compactMode', 'breakingOnlyAlerts', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(prefId);
+    }
+  }
+}

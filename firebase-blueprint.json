@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "WatchlistItem": {
+      "title": "WatchlistItem",
+      "description": "A stock or market symbol tracked in a user's personalized PulseWire watchlist.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID of the owning authenticated user."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Uppercase ticker symbol (e.g., NVDA, AAPL, BTC-USD)."
+        },
+        "name": {
+          "type": "string",
+          "description": "Company or asset display name."
+        },
+        "sector": {
+          "type": "string",
+          "description": "Sector or asset class label."
+        },
+        "targetPrice": {
+          "type": "number",
+          "description": "Optional user target price threshold."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional short investment thesis or note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "symbol", "name", "sector", "createdAt", "updatedAt"]
+    },
+    "CustomAlert": {
+      "title": "CustomAlert",
+      "description": "A user-configured stock price threshold or breaking news keyword notification rule.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID of the owning authenticated user."
+        },
+        "alertType": {
+          "type": "string",
+          "enum": ["PRICE_ABOVE", "PRICE_BELOW", "NEWS_KEYWORD"],
+          "description": "Type of alert trigger."
+        },
+        "symbolOrKeyword": {
+          "type": "string",
+          "description": "Stock symbol or headline keyword to watch."
+        },
+        "thresholdValue": {
+          "type": "number",
+          "description": "Price trigger value (0 for keyword alerts)."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the alert is actively evaluated."
+        },
+        "triggered": {
+          "type": "boolean",
+          "description": "Whether the alert has fired since last reset."
+        },
+        "label": {
+          "type": "string",
+          "description": "Short human-readable alert description."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "alertType", "symbolOrKeyword", "thresholdValue", "enabled", "triggered", "label", "createdAt", "updatedAt"]
+    },
+    "SavedArticle": {
+      "title": "SavedArticle",
+      "description": "A news article bookmarked by the user for offline reading and cross-device sync.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID of the owning authenticated user."
+        },
+        "articleKey": {
+          "type": "string",
+          "description": "Stable sanitized unique identifier for the article."
+        },
+        "title": {
+          "type": "string",
+          "description": "Article headline."
+        },
+        "source": {
+          "type": "string",
+          "description": "Publisher or feed name."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["MARKETS", "STOCKS", "GLOBAL", "TECH", "MACRO"],
+          "description": "News topic category."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Scannable concise summary cached for offline reading."
+        },
+        "articleUrl": {
+          "type": "string",
+          "description": "Optional canonical article URL."
+        },
+        "publishedLabel": {
+          "type": "string",
+          "description": "Formatted publish time label."
+        },
+        "relatedTicker": {
+          "type": "string",
+          "description": "Optional related stock ticker symbol."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "articleKey", "title", "source", "category", "summary", "publishedLabel", "createdAt", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Per-user dashboard refresh, notification, and display preferences.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "UID of the owning authenticated user."
+        },
+        "refreshIntervalSec": {
+          "type": "integer",
+          "description": "Auto-refresh interval in seconds (0 disables auto-refresh)."
+        },
+        "pushNotificationsEnabled": {
+          "type": "boolean",
+          "description": "Whether local alert notifications are enabled."
+        },
+        "compactMode": {
+          "type": "boolean",
+          "description": "Whether to use compact high-density news rows."
+        },
+        "breakingOnlyAlerts": {
+          "type": "boolean",
+          "description": "Whether to notify only on high-urgency breaking items."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "refreshIntervalSec", "pushNotificationsEnabled", "compactMode", "breakingOnlyAlerts", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/watchlist/{tickerId}": {
+      "schema": { "$ref": "#/entities/WatchlistItem" },
+      "description": "Authenticated user's personal stock watchlist items."
+    },
+    "/users/{userId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/CustomAlert" },
+      "description": "Authenticated user's custom price and news keyword alert rules."
+    },
+    "/users/{userId}/saved_articles/{articleId}": {
+      "schema": { "$ref": "#/entities/SavedArticle" },
+      "description": "Authenticated user's bookmarked offline-ready news articles."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserPreferences" },
+      "description": "Authenticated user's dashboard preferences (document ID 'settings')."
+    }
+  }
+}
