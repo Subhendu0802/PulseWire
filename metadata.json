@@ -1,0 +1,6 @@
+{
+  "name": "PulseWire",
+  "description": "Fast dark-mode market and global news app with offline reading, live refresh, video briefs, watchlist tracking, and custom alerts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
