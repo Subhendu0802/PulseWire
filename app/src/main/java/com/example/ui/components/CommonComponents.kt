@@ -277,6 +277,7 @@ fun MiniSparkline(
 @Composable
 fun MarketTickerStrip(
     indices: List<CachedQuoteEntity>,
+    usdInrRate: Double = 84.50,
     onTickerClick: (CachedQuoteEntity) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -286,7 +287,7 @@ fun MarketTickerStrip(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            items(listOf("S&P 500", "NASDAQ", "DOW", "BTC")) { label ->
+            items(listOf("NIFTY 50", "SENSEX", "BANK NIFTY", "USD/INR")) { label ->
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = ObsidianSurface,
@@ -315,12 +316,23 @@ fun MarketTickerStrip(
             val positive = quote.changePercent >= 0.0
             val deltaColor = if (positive) EmeraldBull else CrimsonBear
             val deltaBg = if (positive) EmeraldBullMuted else CrimsonBearMuted
+            val isPointsIndex = quote.symbol.startsWith("^")
+            val formattedPrice = if (quote.symbol == "USDINR=X") {
+                "₹${String.format(Locale.forLanguageTag("en-IN"), "%.2f", quote.price)}"
+            } else {
+                formatPrice(
+                    price = quote.price,
+                    currency = quote.currency,
+                    usdInrRate = usdInrRate,
+                    isIndexPoints = isPointsIndex,
+                )
+            }
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = ObsidianSurface,
                 border = BorderStroke(1.dp, ObsidianBorder),
                 modifier = Modifier
-                    .width(148.dp)
+                    .width(152.dp)
                     .clickable { onTickerClick(quote) }
                     .testTag("index_card_${quote.symbol}"),
             ) {
@@ -353,7 +365,7 @@ fun MarketTickerStrip(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = formatPrice(quote.price, quote.currency),
+                                text = formattedPrice,
                                 style = TickerNumberStyle.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -835,20 +847,32 @@ fun ArticleReaderSheet(
     }
 }
 
-fun formatPrice(price: Double, currency: String = "USD"): String {
-    val prefix = when (currency.uppercase(Locale.US)) {
-        "USD" -> "$"
-        "EUR" -> "€"
-        "GBP" -> "£"
-        else -> ""
+fun formatPrice(
+    price: Double,
+    currency: String = "INR",
+    usdInrRate: Double = 84.50,
+    isIndexPoints: Boolean = false,
+): String {
+    val inIndiaLocale = Locale.forLanguageTag("en-IN")
+    if (isIndexPoints) {
+        return String.format(inIndiaLocale, "%,.2f", price)
+    }
+    val convertedInr = when (currency.uppercase(Locale.US)) {
+        "USD" -> price * usdInrRate
+        "EUR" -> price * usdInrRate * 1.08
+        "GBP" -> price * usdInrRate * 1.27
+        else -> price
     }
     return when {
-        price >= 10000.0 -> "$prefix${String.format(Locale.US, "%,.0f", price)}"
-        price >= 100.0 -> "$prefix${String.format(Locale.US, "%,.2f", price)}"
-        price >= 1.0 -> "$prefix${String.format(Locale.US, "%.2f", price)}"
-        else -> "$prefix${String.format(Locale.US, "%.4f", price)}"
+        convertedInr >= 100000.0 -> "₹${String.format(inIndiaLocale, "%,.0f", convertedInr)}"
+        convertedInr >= 100.0 -> "₹${String.format(inIndiaLocale, "%,.2f", convertedInr)}"
+        convertedInr >= 1.0 -> "₹${String.format(inIndiaLocale, "%.2f", convertedInr)}"
+        else -> "₹${String.format(inIndiaLocale, "%.4f", convertedInr)}"
     }
 }
+
+fun formatDisplaySymbol(rawSymbol: String): String =
+    rawSymbol.removeSuffix(".NS").removeSuffix(".BO")
 
 fun formatPercent(pct: Double): String {
     val sign = if (pct >= 0.0) "+" else ""

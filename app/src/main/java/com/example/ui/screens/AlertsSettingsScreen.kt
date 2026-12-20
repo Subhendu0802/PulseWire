@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +31,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,16 +66,25 @@ import com.example.data.AlertType
 import com.example.data.CustomAlert
 import com.example.data.UserPreferences
 import com.example.notifications.NotificationHelper
+import com.example.payments.RazorpayManager
+import com.example.payments.SubscriptionPlan
 import com.example.ui.state.UiState
 import com.example.ui.theme.AmberAlert
 import com.example.ui.theme.AmberAlertMuted
 import com.example.ui.theme.CrimsonBear
 import com.example.ui.theme.EmeraldBull
+import com.example.ui.theme.EmeraldBullMuted
 import com.example.ui.theme.IceCyan
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceElevated
 import java.util.Locale
+
+private tailrec fun Context?.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
+}
 
 @Composable
 fun AlertsSettingsScreen(
@@ -84,12 +98,16 @@ fun AlertsSettingsScreen(
     onDeleteAlert: (CustomAlert) -> Unit,
     onSendTestNotification: () -> Unit,
     onUpdatePreferences: (Long, Boolean, Boolean, Boolean) -> Unit,
+    onSubscriptionSuccess: (billingCode: String, paymentId: String) -> Unit,
+    onShowMessage: (String) -> Unit,
     onClearCache: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val context = LocalContext.current
     var showCreateDialog by remember { mutableStateOf(false) }
     var hasNotifPermission by remember { mutableStateOf(NotificationHelper.hasNotificationPermission(context)) }
+    val isPro = preferences.planTier == "PRO"
+    val razorpayReady = remember { RazorpayManager.isConfigured() }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -141,6 +159,165 @@ fun AlertsSettingsScreen(
                     Icon(Icons.Rounded.AddAlert, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("New")
+                }
+            }
+        }
+
+        // PulseWire Pro Subscription (Razorpay INR)
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = if (isPro) EmeraldBullMuted else ObsidianSurface,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (isPro) EmeraldBull else EmeraldBull.copy(alpha = 0.45f),
+                ),
+                modifier = Modifier.fillMaxWidth().testTag("subscription_pro_card"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isPro) Icons.Rounded.Verified else Icons.Rounded.WorkspacePremium,
+                                contentDescription = null,
+                                tint = EmeraldBull,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column {
+                                Text(
+                                    text = if (isPro) "PulseWire Pro Active" else "Go Ad-Free with Pro",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = if (isPro) {
+                                        "Zero ads · ${preferences.subscriptionBilling.lowercase(Locale.US)} plan via Razorpay"
+                                    } else {
+                                        "Remove AdMob ads & unlock 15s live refresh · Powered by Razorpay (₹ INR)"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+
+                    if (isPro) {
+                        if (preferences.lastPaymentId.isNotBlank()) {
+                            Text(
+                                text = "Ref: ${preferences.lastPaymentId}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EmeraldBull,
+                            )
+                        }
+                    } else {
+                        if (!razorpayReady) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = AmberAlertMuted,
+                                border = BorderStroke(1.dp, AmberAlert.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Setup needed: Add RAZORPAY_KEY_ID in AI Studio Secrets panel to enable live Razorpay UPI/Card checkout.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AmberAlert,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SubscriptionPlan.entries.forEach { plan ->
+                                val isYearly = plan == SubscriptionPlan.YEARLY
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (isYearly) ObsidianSurfaceElevated else ObsidianSurface,
+                                    border = BorderStroke(
+                                        width = 1.dp,
+                                        color = if (isYearly) EmeraldBull else ObsidianBorder,
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        if (plan.badge != null) {
+                                            Surface(
+                                                shape = RoundedCornerShape(6.dp),
+                                                color = EmeraldBull,
+                                            ) {
+                                                Text(
+                                                    text = plan.badge,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = plan.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = plan.priceInrDisplay,
+                                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = EmeraldBull,
+                                        )
+                                        Button(
+                                            onClick = {
+                                                val activity = context.findHostActivity()
+                                                if (activity == null) {
+                                                    onShowMessage("Unable to open Razorpay checkout.")
+                                                } else {
+                                                    RazorpayManager.startSubscriptionCheckout(
+                                                        activity = activity,
+                                                        plan = plan,
+                                                        userEmail = userEmail,
+                                                        onSuccess = { paymentId, completedPlan ->
+                                                            onSubscriptionSuccess(completedPlan.billingCode, paymentId)
+                                                        },
+                                                        onError = { err -> onShowMessage(err) },
+                                                    )
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = if (isYearly) EmeraldBull else ObsidianSurfaceElevated,
+                                                contentColor = if (isYearly) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                                .testTag("razorpay_pay_${plan.billingCode.lowercase(Locale.US)}"),
+                                        ) {
+                                            Text("Subscribe", style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = "Supports UPI, RuPay, Credit/Debit Cards & Netbanking · Free tier displays AdMob test ads.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -249,7 +426,7 @@ fun AlertsSettingsScreen(
                                 Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = EmeraldBull, modifier = Modifier.size(30.dp))
                                 Text("No custom alerts yet", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "Create price triggers (e.g. NVDA above $150) or breaking news keyword alerts (e.g. \"Fed rate\").",
+                                    text = "Create price triggers (e.g. RELIANCE above ₹3,000) or breaking news keyword alerts (e.g. \"RBI rate\").",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -597,8 +774,8 @@ private fun CreateAlertDialog(
                     onValueChange = { target = it.take(40) },
                     label = {
                         Text(
-                            if (selectedType == AlertType.NEWS_KEYWORD) "Keyword (e.g. Fed rate, AI)"
-                            else "Ticker Symbol (e.g. NVDA, SPY)"
+                            if (selectedType == AlertType.NEWS_KEYWORD) "Keyword (e.g. RBI rate, Nifty)"
+                            else "Ticker (e.g. RELIANCE.NS, TCS.NS)"
                         )
                     },
                     singleLine = true,
@@ -608,7 +785,7 @@ private fun CreateAlertDialog(
                     OutlinedTextField(
                         value = threshold,
                         onValueChange = { threshold = it },
-                        label = { Text("Price Threshold (USD)") },
+                        label = { Text("Price Threshold (₹ INR)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth().testTag("alert_threshold_input"),

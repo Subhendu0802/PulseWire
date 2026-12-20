@@ -48,37 +48,38 @@ class LiveMarketDataSource {
         .build()
 
     val coreIndices = listOf(
-        MarketIndexSpec("^GSPC", "S&P 500"),
-        MarketIndexSpec("^IXIC", "NASDAQ"),
-        MarketIndexSpec("^DJI", "DOW"),
-        MarketIndexSpec("BTC-USD", "BTC"),
+        MarketIndexSpec("^NSEI", "NIFTY 50"),
+        MarketIndexSpec("^BSESN", "SENSEX"),
+        MarketIndexSpec("^NSEBANK", "BANK NIFTY"),
+        MarketIndexSpec("USDINR=X", "USD/INR"),
         MarketIndexSpec("GC=F", "GOLD"),
-        MarketIndexSpec("EURUSD=X", "EUR/USD"),
+        MarketIndexSpec("BTC-USD", "BTC"),
+        MarketIndexSpec("^GSPC", "S&P 500"),
     )
 
     private val feedSources = listOf(
         FeedSpec(
-            url = "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en",
+            url = "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-IN&gl=IN&ceid=IN:en",
             category = NewsCategory.MARKETS,
-            fallbackSource = "Markets Wire",
+            fallbackSource = "India Markets",
         ),
         FeedSpec(
-            url = "https://news.google.com/rss/search?q=stock+market+OR+earnings+OR+Fed+when:1d&hl=en-US&gl=US&ceid=US:en",
+            url = "https://news.google.com/rss/search?q=NIFTY+OR+Sensex+OR+NSE+OR+RBI+OR+SEBI+when:1d&hl=en-IN&gl=IN&ceid=IN:en",
             category = NewsCategory.STOCKS,
-            fallbackSource = "Equity Pulse",
+            fallbackSource = "Dalal Street",
         ),
         FeedSpec(
-            url = "https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-US&gl=US&ceid=US:en",
+            url = "https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-IN&gl=IN&ceid=IN:en",
             category = NewsCategory.GLOBAL,
             fallbackSource = "Global Desk",
         ),
         FeedSpec(
-            url = "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-US&gl=US&ceid=US:en",
+            url = "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-IN&gl=IN&ceid=IN:en",
             category = NewsCategory.TECH,
             fallbackSource = "Tech Wire",
         ),
         FeedSpec(
-            url = "https://news.google.com/rss/search?q=inflation+OR+central+bank+OR+GDP+OR+treasury+yields+when:2d&hl=en-US&gl=US&ceid=US:en",
+            url = "https://news.google.com/rss/search?q=RBI+inflation+OR+India+GDP+OR+Fed+rate+OR+rupee+when:2d&hl=en-IN&gl=IN&ceid=IN:en",
             category = NewsCategory.MACRO,
             fallbackSource = "Macro Brief",
         ),
@@ -482,17 +483,27 @@ class LiveMarketDataSource {
     private fun extractTicker(headline: String): String {
         val upper = headline.uppercase(Locale.US)
         val tickerMap = listOf(
+            "RELIANCE" to "RELIANCE.NS",
+            "TCS" to "TCS.NS",
+            "HDFC BANK" to "HDFCBANK.NS", "HDFCBANK" to "HDFCBANK.NS",
+            "INFOSYS" to "INFY.NS", "INFY" to "INFY.NS",
+            "ICICI BANK" to "ICICIBANK.NS",
+            "TATA MOTORS" to "TATAMOTORS.NS",
+            "STATE BANK" to "SBIN.NS", "SBI " to "SBIN.NS",
+            "ITC " to "ITC.NS",
+            "AIRTEL" to "BHARTIARTL.NS",
+            "WIPRO" to "WIPRO.NS",
+            "NIFTY" to "^NSEI",
+            "SENSEX" to "^BSESN",
             "NVIDIA" to "NVDA", "NVDA" to "NVDA",
             "APPLE" to "AAPL", "AAPL" to "AAPL",
             "TESLA" to "TSLA", "TSLA" to "TSLA",
             "MICROSOFT" to "MSFT", "MSFT" to "MSFT",
             "AMAZON" to "AMZN", "AMZN" to "AMZN",
             "GOOGLE" to "GOOGL", "ALPHABET" to "GOOGL", "GOOGL" to "GOOGL",
-            "META " to "META", "FACEBOOK" to "META",
+            "META " to "META",
             "BITCOIN" to "BTC-USD", "CRYPTO" to "BTC-USD",
-            "S&P 500" to "SPY", "NASDAQ" to "QQQ",
-            "AMD " to "AMD", "INTEL" to "INTC", "NETFLIX" to "NFLX",
-            "GOLD " to "GC=F", "OIL " to "CL=F",
+            "GOLD " to "GC=F",
         )
         return tickerMap.firstOrNull { upper.contains(it.first) }?.second ?: ""
     }

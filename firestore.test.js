@@ -239,6 +239,17 @@ test("Saved articles and preferences enforce strict schema and owner isolation",
     aliceDb.doc(`users/${ALICE_UID}/preferences/settings`).update({
       refreshIntervalSec: 60,
       compactMode: true,
+      planTier: "PRO",
+      subscriptionBilling: "YEARLY",
+      lastPaymentId: "pay_test_12345",
+      updatedAt: updated,
+    })
+  );
+
+  // Reject invalid planTier
+  await assertFails(
+    aliceDb.doc(`users/${ALICE_UID}/preferences/settings`).update({
+      planTier: "ULTIMATE",
       updatedAt: updated,
     })
   );

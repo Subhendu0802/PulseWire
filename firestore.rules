@@ -79,6 +79,9 @@ service cloud.firestore {
              data.pushNotificationsEnabled is bool &&
              data.compactMode is bool &&
              data.breakingOnlyAlerts is bool &&
+             (!('planTier' in data) || data.planTier in ['FREE', 'PRO']) &&
+             (!('subscriptionBilling' in data) || data.subscriptionBilling in ['NONE', 'MONTHLY', 'YEARLY']) &&
+             (!('lastPaymentId' in data) || (data.lastPaymentId is string && data.lastPaymentId.size() <= 80)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -154,7 +157,7 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
                        isValidId(prefId) &&
                        incoming().keys().hasAll(['userId', 'refreshIntervalSec', 'pushNotificationsEnabled', 'compactMode', 'breakingOnlyAlerts', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'refreshIntervalSec', 'pushNotificationsEnabled', 'compactMode', 'breakingOnlyAlerts', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'refreshIntervalSec', 'pushNotificationsEnabled', 'compactMode', 'breakingOnlyAlerts', 'planTier', 'subscriptionBilling', 'lastPaymentId', 'createdAt', 'updatedAt']) &&
                        isValidUserPreferences(incoming(), userId);
 
       allow update: if isOwner(userId) &&
@@ -162,7 +165,7 @@ service cloud.firestore {
                        isValidUserPreferences(incoming(), userId) &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['refreshIntervalSec', 'pushNotificationsEnabled', 'compactMode', 'breakingOnlyAlerts', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['refreshIntervalSec', 'pushNotificationsEnabled', 'compactMode', 'breakingOnlyAlerts', 'planTier', 'subscriptionBilling', 'lastPaymentId', 'updatedAt']);
 
       allow delete: if isOwner(userId) && isValidId(prefId);
     }

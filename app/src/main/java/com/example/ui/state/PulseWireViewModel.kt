@@ -57,18 +57,18 @@ data class TickerSuggestion(
 )
 
 val PopularTickers = listOf(
+    TickerSuggestion("RELIANCE.NS", "Reliance Industries", "Energy & Telecom"),
+    TickerSuggestion("TCS.NS", "Tata Consultancy", "IT Services"),
+    TickerSuggestion("HDFCBANK.NS", "HDFC Bank Ltd.", "Banking"),
+    TickerSuggestion("INFY.NS", "Infosys Ltd.", "IT Services"),
+    TickerSuggestion("ICICIBANK.NS", "ICICI Bank Ltd.", "Banking"),
+    TickerSuggestion("TATAMOTORS.NS", "Tata Motors Ltd.", "Automobiles"),
+    TickerSuggestion("ITC.NS", "ITC Ltd.", "FMCG"),
+    TickerSuggestion("BHARTIARTL.NS", "Bharti Airtel", "Telecom"),
+    TickerSuggestion("SBIN.NS", "State Bank of India", "PSU Banking"),
     TickerSuggestion("NVDA", "NVIDIA Corp.", "Semiconductors"),
     TickerSuggestion("AAPL", "Apple Inc.", "Consumer Tech"),
-    TickerSuggestion("MSFT", "Microsoft Corp.", "Cloud & AI"),
-    TickerSuggestion("TSLA", "Tesla Inc.", "EV & Energy"),
-    TickerSuggestion("AMZN", "Amazon.com Inc.", "Commerce & Cloud"),
-    TickerSuggestion("GOOGL", "Alphabet Inc.", "Digital Media"),
-    TickerSuggestion("META", "Meta Platforms", "Social & AI"),
-    TickerSuggestion("SPY", "SPDR S&P 500 ETF", "Index ETF"),
-    TickerSuggestion("QQQ", "Invesco QQQ ETF", "Nasdaq ETF"),
-    TickerSuggestion("BTC-USD", "Bitcoin USD", "Digital Assets"),
-    TickerSuggestion("AMD", "Advanced Micro Devices", "Semiconductors"),
-    TickerSuggestion("JPM", "JPMorgan Chase", "Financials"),
+    TickerSuggestion("BTC-USD", "Bitcoin", "Digital Assets"),
 )
 
 class PulseWireViewModel(
@@ -167,6 +167,12 @@ class PulseWireViewModel(
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    val usdInrRate: StateFlow<Double> = quotes
+        .map { map ->
+            map["USDINR=X"]?.price?.takeIf { it > 10.0 } ?: 84.50
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), 84.50)
 
     val savedKeys: StateFlow<Set<String>> = savedArticlesState
         .map { state ->
@@ -317,12 +323,13 @@ class PulseWireViewModel(
                 val hit = (type == AlertType.PRICE_ABOVE && quote.price >= alert.thresholdValue) ||
                     (type == AlertType.PRICE_BELOW && quote.price <= alert.thresholdValue)
                 if (hit) {
+                    val priceInInr = if (quote.currency.equals("USD", ignoreCase = true)) quote.price * usdInrRate.value else quote.price
                     val direction = if (type == AlertType.PRICE_ABOVE) "above" else "below"
                     NotificationHelper.sendAlertNotification(
                         context = appContext,
                         notificationId = alert.id.hashCode(),
-                        title = "${quote.symbol} hit $${String.format(Locale.US, "%.2f", quote.price)}",
-                        body = "Triggered alert: ${quote.symbol} moved $direction $${String.format(Locale.US, "%.2f", alert.thresholdValue)}.",
+                        title = "${quote.symbol.removeSuffix(".NS")} hit ₹${String.format(Locale("en", "IN"), "%,.2f", priceInInr)}",
+                        body = "Triggered alert: ${quote.symbol.removeSuffix(".NS")} moved $direction ₹${String.format(Locale("en", "IN"), "%,.2f", alert.thresholdValue)}.",
                     )
                     if (alert.id.isNotBlank()) {
                         viewModelScope.launch {
@@ -529,8 +536,29 @@ class PulseWireViewModel(
                 pushNotificationsEnabled = pushNotificationsEnabled,
                 compactMode = compactMode,
                 breakingOnlyAlerts = breakingOnlyAlerts,
+                planTier = activePrefsSnapshot.planTier,
+                subscriptionBilling = activePrefsSnapshot.subscriptionBilling,
+                lastPaymentId = activePrefsSnapshot.lastPaymentId.takeIf { it.isNotBlank() },
             ).onFailure { err ->
                 _snackbarEvents.tryEmit(err.message ?: "Unable to save settings")
+            }
+        }
+    }
+
+    fun activateProSubscription(billingCode: String, paymentId: String) {
+        viewModelScope.launch {
+            repository.savePreferences(
+                refreshIntervalSec = 15L,
+                pushNotificationsEnabled = activePrefsSnapshot.pushNotificationsEnabled,
+                compactMode = activePrefsSnapshot.compactMode,
+                breakingOnlyAlerts = activePrefsSnapshot.breakingOnlyAlerts,
+                planTier = "PRO",
+                subscriptionBilling = billingCode,
+                lastPaymentId = paymentId,
+            ).onSuccess {
+                _snackbarEvents.tryEmit("PulseWire Pro activated! Ads removed & 15s refresh unlocked.")
+            }.onFailure { err ->
+                _snackbarEvents.tryEmit(err.message ?: "Payment received, but failed to sync subscription.")
             }
         }
     }

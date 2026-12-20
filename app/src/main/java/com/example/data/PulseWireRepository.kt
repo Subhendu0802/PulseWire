@@ -330,36 +330,47 @@ class PulseWireRepository(
         pushNotificationsEnabled: Boolean,
         compactMode: Boolean,
         breakingOnlyAlerts: Boolean,
+        planTier: String = "FREE",
+        subscriptionBilling: String = "NONE",
+        lastPaymentId: String? = null,
     ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/preferences/settings"
         return try {
             val uid = requireUserId()
             val safeInterval = refreshIntervalSec.coerceIn(0L, 600L)
+            val validTier = if (planTier == "PRO") "PRO" else "FREE"
+            val validBilling = if (subscriptionBilling in listOf("NONE", "MONTHLY", "YEARLY")) subscriptionBilling else "NONE"
+            val cleanPaymentId = lastPaymentId?.trim()?.takeIf { it.isNotEmpty() }?.take(80)
+
             val docRef = db.collection("users").document(uid).collection("preferences").document("settings")
             docPath = docRef.path
             val existingSnap = docRef.get().await()
             if (existingSnap.exists()) {
-                docRef.update(
-                    mapOf(
-                        "refreshIntervalSec" to safeInterval,
-                        "pushNotificationsEnabled" to pushNotificationsEnabled,
-                        "compactMode" to compactMode,
-                        "breakingOnlyAlerts" to breakingOnlyAlerts,
-                        "updatedAt" to FieldValue.serverTimestamp(),
-                    )
-                ).await()
+                val updates = mutableMapOf<String, Any?>(
+                    "refreshIntervalSec" to safeInterval,
+                    "pushNotificationsEnabled" to pushNotificationsEnabled,
+                    "compactMode" to compactMode,
+                    "breakingOnlyAlerts" to breakingOnlyAlerts,
+                    "planTier" to validTier,
+                    "subscriptionBilling" to validBilling,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                if (cleanPaymentId != null) updates["lastPaymentId"] = cleanPaymentId
+                docRef.update(updates.filterValues { it != null }).await()
             } else {
-                docRef.set(
-                    mapOf(
-                        "userId" to uid,
-                        "refreshIntervalSec" to safeInterval,
-                        "pushNotificationsEnabled" to pushNotificationsEnabled,
-                        "compactMode" to compactMode,
-                        "breakingOnlyAlerts" to breakingOnlyAlerts,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp(),
-                    )
-                ).await()
+                val payload = mutableMapOf<String, Any?>(
+                    "userId" to uid,
+                    "refreshIntervalSec" to safeInterval,
+                    "pushNotificationsEnabled" to pushNotificationsEnabled,
+                    "compactMode" to compactMode,
+                    "breakingOnlyAlerts" to breakingOnlyAlerts,
+                    "planTier" to validTier,
+                    "subscriptionBilling" to validBilling,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                if (cleanPaymentId != null) payload["lastPaymentId"] = cleanPaymentId
+                docRef.set(payload.filterValues { it != null }).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {

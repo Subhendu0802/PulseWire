@@ -169,6 +169,20 @@
           "type": "boolean",
           "description": "Whether to notify only on high-urgency breaking items."
         },
+        "planTier": {
+          "type": "string",
+          "enum": ["FREE", "PRO"],
+          "description": "Subscription tier for ad-free access and pro refresh speed."
+        },
+        "subscriptionBilling": {
+          "type": "string",
+          "enum": ["NONE", "MONTHLY", "YEARLY"],
+          "description": "Active Razorpay billing cadence."
+        },
+        "lastPaymentId": {
+          "type": "string",
+          "description": "Optional Razorpay payment reference ID from checkout."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

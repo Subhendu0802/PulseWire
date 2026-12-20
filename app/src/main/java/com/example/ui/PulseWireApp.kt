@@ -84,6 +84,7 @@ import com.example.data.remote.LiveMarketDataSource
 import com.example.ui.auth.signOutUser
 import com.example.ui.components.ArticleReaderSheet
 import com.example.ui.components.LivePulseDot
+import com.example.ui.components.PulseWireBannerAd
 import com.example.ui.screens.AlertsSettingsScreen
 import com.example.ui.screens.BriefsLibraryScreen
 import com.example.ui.screens.DashboardScreen
@@ -152,11 +153,14 @@ fun PulseWireApp(
     val cachedArticleCount by viewModel.cachedArticleCount.collectAsStateWithLifecycle()
     val quotes by viewModel.quotes.collectAsStateWithLifecycle()
     val indices by viewModel.marketIndices.collectAsStateWithLifecycle()
+    val usdInrRate by viewModel.usdInrRate.collectAsStateWithLifecycle()
     val savedKeys by viewModel.savedKeys.collectAsStateWithLifecycle()
     val refreshState by viewModel.refreshState.collectAsStateWithLifecycle()
     val videoBriefs by viewModel.videoBriefs.collectAsStateWithLifecycle()
     val isVideoLoading by viewModel.isVideoLoading.collectAsStateWithLifecycle()
 
+    val isPro = preferences.planTier == "PRO"
+    val showAds = !isPro
     val watchlistItems = (watchlistState as? UiState.Success)?.data ?: emptyList()
     val activeAlertsCount = (alertsState as? UiState.Success)?.data?.count { it.enabled } ?: 0
     val triggeredAlertsCount = (alertsState as? UiState.Success)?.data?.count { it.triggered } ?: 0
@@ -246,23 +250,38 @@ fun PulseWireApp(
                                 }
                             }
 
-                            IconButton(
-                                onClick = { viewModel.refreshAll(userInitiated = true) },
-                                enabled = !refreshState.isRefreshing,
-                                modifier = Modifier.testTag("topbar_refresh_button"),
-                            ) {
-                                if (refreshState.isRefreshing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(20.dp),
-                                        strokeWidth = 2.dp,
-                                        color = EmeraldBull,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Refresh,
-                                        contentDescription = "Refresh all feeds",
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                    )
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (isPro) {
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = EmeraldBull.copy(alpha = 0.18f),
+                                    ) {
+                                        Text(
+                                            text = "PRO",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = EmeraldBull,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { viewModel.refreshAll(userInitiated = true) },
+                                    enabled = !refreshState.isRefreshing,
+                                    modifier = Modifier.testTag("topbar_refresh_button"),
+                                ) {
+                                    if (refreshState.isRefreshing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(20.dp),
+                                            strokeWidth = 2.dp,
+                                            color = EmeraldBull,
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = "Refresh all feeds",
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -272,7 +291,14 @@ fun PulseWireApp(
             },
             bottomBar = {
                 if (!useRail) {
-                    NavigationBar(
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (showAds) {
+                            PulseWireBannerAd(
+                                isOffline = refreshState.isOffline,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        NavigationBar(
                         containerColor = ObsidianSurface,
                         tonalElevation = 0.dp,
                         windowInsets = WindowInsets.navigationBars,
@@ -317,6 +343,7 @@ fun PulseWireApp(
                                 modifier = Modifier.testTag(dest.testTag),
                             )
                         }
+                    }
                     }
                 }
             },
@@ -380,6 +407,8 @@ fun PulseWireApp(
                             articles = articles,
                             savedKeys = savedKeys,
                             activeAlertsCount = activeAlertsCount,
+                            usdInrRate = usdInrRate,
+                            showAds = showAds,
                             refreshState = refreshState,
                             autoRefreshSec = preferences.refreshIntervalSec,
                             compactMode = preferences.compactMode,
@@ -394,6 +423,7 @@ fun PulseWireApp(
                         1 -> GlobalNewsScreen(
                             articles = articles,
                             savedKeys = savedKeys,
+                            showAds = showAds,
                             refreshState = refreshState,
                             autoRefreshSec = preferences.refreshIntervalSec,
                             compactMode = preferences.compactMode,
@@ -405,6 +435,7 @@ fun PulseWireApp(
                         2 -> WatchlistScreen(
                             watchlistState = watchlistState,
                             quotes = quotes,
+                            usdInrRate = usdInrRate,
                             isRefreshing = refreshState.isRefreshing,
                             onRefresh = { viewModel.refreshAll(userInitiated = true) },
                             onAddOrUpdate = { sym, name, sector, target, notes, isUpdate ->
@@ -437,6 +468,12 @@ fun PulseWireApp(
                             onSendTestNotification = { viewModel.sendTestNotification() },
                             onUpdatePreferences = { interval, push, compact, breakingOnly ->
                                 viewModel.updatePreferences(interval, push, compact, breakingOnly)
+                            },
+                            onSubscriptionSuccess = { billingCode, paymentId ->
+                                viewModel.activateProSubscription(billingCode, paymentId)
+                            },
+                            onShowMessage = { msg ->
+                                scope.launch { snackbarHostState.showSnackbar(msg) }
                             },
                             onClearCache = { viewModel.clearOfflineCache() },
                             onSignOut = {

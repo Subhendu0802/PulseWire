@@ -48,10 +48,12 @@ import com.example.R
 import com.example.data.WatchlistItem
 import com.example.data.local.CachedArticleEntity
 import com.example.data.local.CachedQuoteEntity
+import com.example.ui.components.InlineFeedAdCard
 import com.example.ui.components.MarketTickerStrip
 import com.example.ui.components.MiniSparkline
 import com.example.ui.components.NewsArticleCard
 import com.example.ui.components.RefreshStatusBar
+import com.example.ui.components.formatDisplaySymbol
 import com.example.ui.components.formatPercent
 import com.example.ui.components.formatPrice
 import com.example.ui.state.RefreshBannerState
@@ -72,6 +74,8 @@ fun DashboardScreen(
     articles: List<CachedArticleEntity>,
     savedKeys: Set<String>,
     activeAlertsCount: Int,
+    usdInrRate: Double,
+    showAds: Boolean,
     refreshState: RefreshBannerState,
     autoRefreshSec: Long,
     compactMode: Boolean,
@@ -161,6 +165,7 @@ fun DashboardScreen(
                     }
                     MarketTickerStrip(
                         indices = indices,
+                        usdInrRate = usdInrRate,
                         onTickerClick = { onNavigateToPage(2) },
                     )
                 }
@@ -304,14 +309,14 @@ fun DashboardScreen(
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         Text(
-                                            text = item.symbol,
+                                            text = formatDisplaySymbol(item.symbol),
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                         )
                                         if (quote != null) {
                                             Text(
-                                                text = formatPrice(quote.price, quote.currency),
+                                                text = formatPrice(quote.price, quote.currency, usdInrRate),
                                                 style = TickerNumberStyle,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
@@ -398,7 +403,25 @@ fun DashboardScreen(
                     }
                 }
             } else {
-                items(pulseArticles, key = { it.articleKey }) { article ->
+                items(pulseArticles.take(3), key = { it.articleKey }) { article ->
+                    NewsArticleCard(
+                        article = article,
+                        isSaved = article.articleKey in savedKeys,
+                        compactMode = compactMode,
+                        onOpenArticle = { onOpenArticle(article) },
+                        onToggleSave = { onToggleSave(article) },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                if (showAds) {
+                    item(key = "dashboard_inline_ad") {
+                        InlineFeedAdCard(
+                            isOffline = refreshState.isOffline,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+                items(pulseArticles.drop(3), key = { it.articleKey }) { article ->
                     NewsArticleCard(
                         article = article,
                         isSaved = article.articleKey in savedKeys,

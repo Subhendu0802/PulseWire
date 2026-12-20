@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.NewsCategory
 import com.example.data.local.CachedArticleEntity
+import com.example.ui.components.InlineFeedAdCard
 import com.example.ui.components.NewsArticleCard
 import com.example.ui.components.RefreshStatusBar
 import com.example.ui.state.RefreshBannerState
@@ -63,6 +64,7 @@ import com.example.ui.theme.ObsidianSurfaceElevated
 fun GlobalNewsScreen(
     articles: List<CachedArticleEntity>,
     savedKeys: Set<String>,
+    showAds: Boolean,
     refreshState: RefreshBannerState,
     autoRefreshSec: Long,
     compactMode: Boolean,
@@ -273,7 +275,25 @@ fun GlobalNewsScreen(
                     }
                 }
             } else {
-                items(filteredArticles, key = { it.articleKey }) { article ->
+                items(filteredArticles.take(4), key = { it.articleKey }) { article ->
+                    NewsArticleCard(
+                        article = article,
+                        isSaved = article.articleKey in savedKeys,
+                        compactMode = compactMode,
+                        onOpenArticle = { onOpenArticle(article) },
+                        onToggleSave = { onToggleSave(article) },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+                if (showAds) {
+                    item(key = "global_inline_ad") {
+                        InlineFeedAdCard(
+                            isOffline = refreshState.isOffline,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+                items(filteredArticles.drop(4), key = { it.articleKey }) { article ->
                     NewsArticleCard(
                         article = article,
                         isSaved = article.articleKey in savedKeys,

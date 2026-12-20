@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.WatchlistItem
 import com.example.data.local.CachedQuoteEntity
 import com.example.ui.components.MiniSparkline
+import com.example.ui.components.formatDisplaySymbol
 import com.example.ui.components.formatPercent
 import com.example.ui.components.formatPrice
 import com.example.ui.state.PopularTickers
@@ -75,6 +76,7 @@ import java.util.Locale
 fun WatchlistScreen(
     watchlistState: UiState<List<WatchlistItem>>,
     quotes: Map<String, CachedQuoteEntity>,
+    usdInrRate: Double,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onAddOrUpdate: (symbol: String, name: String, sector: String, targetPrice: String, notes: String, isUpdate: Boolean) -> Unit,
@@ -157,7 +159,7 @@ fun WatchlistScreen(
                                 },
                                 label = {
                                     Text(
-                                        text = "+ ${sug.symbol}",
+                                        text = "+ ${formatDisplaySymbol(sug.symbol)}",
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     )
                                 },
@@ -248,6 +250,7 @@ fun WatchlistScreen(
                             WatchlistStockCard(
                                 item = item,
                                 quote = quote,
+                                usdInrRate = usdInrRate,
                                 onEdit = {
                                     editingItem = item
                                     showDialog = true
@@ -278,6 +281,7 @@ fun WatchlistScreen(
 private fun WatchlistStockCard(
     item: WatchlistItem,
     quote: CachedQuoteEntity?,
+    usdInrRate: Double,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -285,7 +289,10 @@ private fun WatchlistStockCard(
     val positive = (quote?.changePercent ?: 0.0) >= 0.0
     val deltaColor = if (positive) EmeraldBull else CrimsonBear
     val deltaBg = if (positive) EmeraldBullMuted else CrimsonBearMuted
-    val targetMet = item.targetPrice != null && quote != null && quote.price >= item.targetPrice
+    val priceInInr = quote?.let {
+        if (it.currency.equals("USD", ignoreCase = true)) it.price * usdInrRate else it.price
+    }
+    val targetMet = item.targetPrice != null && priceInInr != null && priceInInr >= item.targetPrice
 
     Surface(
         modifier = modifier
@@ -314,7 +321,7 @@ private fun WatchlistStockCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = item.symbol,
+                            text = formatDisplaySymbol(item.symbol),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -358,7 +365,7 @@ private fun WatchlistStockCard(
                     modifier = Modifier.padding(end = 8.dp),
                 ) {
                     Text(
-                        text = quote?.let { formatPrice(it.price, it.currency) } ?: "—",
+                        text = quote?.let { formatPrice(it.price, it.currency, usdInrRate) } ?: "—",
                         style = TickerNumberStyle.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -391,9 +398,9 @@ private fun WatchlistStockCard(
                     if (item.targetPrice != null) {
                         Text(
                             text = if (targetMet) {
-                                "TARGET HIT · ${formatPrice(item.targetPrice)}"
+                                "TARGET HIT · ${formatPrice(item.targetPrice, "INR")}"
                             } else {
-                                "Target: ${formatPrice(item.targetPrice)}"
+                                "Target: ${formatPrice(item.targetPrice, "INR")}"
                             },
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = if (targetMet) EmeraldBull else IceCyan,
@@ -464,7 +471,7 @@ private fun WatchlistEditDialog(
                 OutlinedTextField(
                     value = symbol,
                     onValueChange = { symbol = it.uppercase(Locale.US).take(16) },
-                    label = { Text("Ticker Symbol (e.g. NVDA, BTC-USD)") },
+                    label = { Text("Ticker (e.g. RELIANCE.NS, TCS.NS, NVDA)") },
                     singleLine = true,
                     enabled = existing == null,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
@@ -487,7 +494,7 @@ private fun WatchlistEditDialog(
                 OutlinedTextField(
                     value = targetPrice,
                     onValueChange = { targetPrice = it },
-                    label = { Text("Target Price (Optional)") },
+                    label = { Text("Target Price in ₹ INR (Optional)") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth().testTag("watchlist_target_input"),

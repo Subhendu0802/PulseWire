@@ -91,6 +91,9 @@ data class UserPreferences(
     val pushNotificationsEnabled: Boolean = true,
     val compactMode: Boolean = false,
     val breakingOnlyAlerts: Boolean = false,
+    val planTier: String = "FREE",
+    val subscriptionBilling: String = "NONE",
+    val lastPaymentId: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
